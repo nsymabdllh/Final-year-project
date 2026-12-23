@@ -1,0 +1,510 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated operator profile storing private account details.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth user UID matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in the dashboard.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Private user email address.",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "SensorDevice": {
+      "title": "SensorDevice",
+      "description": "Physical PIR Motion + LDR Light sensor microcontroller node owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Friendly name of the sensor node.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "location": {
+          "type": "string",
+          "description": "Installed zone or room name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "boardType": {
+          "type": "string",
+          "enum": ["ESP32", "Arduino Uno WiFi", "NodeMCU ESP8266", "Raspberry Pi Pico W"],
+          "description": "Microcontroller board powering the PIR and LDR sensors."
+        },
+        "pirPin": {
+          "type": "string",
+          "description": "GPIO pin connected to HC-SR501 PIR OUT.",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "ldrPin": {
+          "type": "string",
+          "description": "ADC pin connected to LDR voltage divider.",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "paused"],
+          "description": "Whether the node actively triggers evaluations."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when device was added."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when device was last modified."
+        }
+      },
+      "required": ["ownerId", "name", "location", "boardType", "pirPin", "ldrPin", "status", "createdAt", "updatedAt"]
+    },
+    "SensorReading": {
+      "title": "SensorReading",
+      "description": "Single immutable telemetry snapshot combining PIR motion state and LDR light reading.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceId": {
+          "type": "string",
+          "description": "ID of the parent SensorDevice document.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceName": {
+          "type": "string",
+          "description": "Snapshot name of the reporting sensor device.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "location": {
+          "type": "string",
+          "description": "Snapshot location where the reading was captured.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "pirMotion": {
+          "type": "boolean",
+          "description": "True when the PIR sensor detects motion."
+        },
+        "lux": {
+          "type": "number",
+          "description": "Ambient illuminance derived from the LDR sensor (0 to 100000 lux)."
+        },
+        "rawAdc": {
+          "type": "number",
+          "description": "Raw 12-bit ADC value from the LDR voltage divider (0 to 4095)."
+        },
+        "isLowLight": {
+          "type": "boolean",
+          "description": "True when lux is at or below the active low-light threshold."
+        },
+        "triggerCondition": {
+          "type": "string",
+          "enum": ["normal", "daylight_motion", "low_light_idle", "low_light_motion"],
+          "description": "Derived classification of the combined PIR and LDR state."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["hardware", "simulator", "n8n_replay"],
+          "description": "Origin of the sensor reading."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional context note attached to the reading.",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when reading was persisted."
+        }
+      },
+      "required": [
+        "ownerId",
+        "deviceId",
+        "deviceName",
+        "location",
+        "pirMotion",
+        "lux",
+        "rawAdc",
+        "isLowLight",
+        "triggerCondition",
+        "source",
+        "createdAt"
+      ]
+    },
+    "AlertEvent": {
+      "title": "AlertEvent",
+      "description": "AI-evaluated alert generated by the n8n AI Agent node or server-side evaluation route.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "readingId": {
+          "type": "string",
+          "description": "Associated SensorReading document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceId": {
+          "type": "string",
+          "description": "Associated SensorDevice document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceName": {
+          "type": "string",
+          "description": "Snapshot name of the reporting sensor device.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "location": {
+          "type": "string",
+          "description": "Snapshot zone where the alert occurred.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "lux": {
+          "type": "number",
+          "description": "Lux reading at the time of evaluation."
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "critical"],
+          "description": "Severity assigned by the AI Agent evaluator."
+        },
+        "confidence": {
+          "type": "number",
+          "description": "Confidence percentage from 0 to 100."
+        },
+        "aiDecision": {
+          "type": "string",
+          "enum": ["alert_sent", "suppressed", "pending_dispatch", "dispatch_failed"],
+          "description": "Outcome of the AI Agent decision and webhook dispatch."
+        },
+        "aiSummary": {
+          "type": "string",
+          "description": "Concise reasoning produced by the AI Agent node.",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "emailSubject": {
+          "type": "string",
+          "description": "Prepared or dispatched alert email subject.",
+          "maxLength": 160
+        },
+        "chatMessage": {
+          "type": "string",
+          "description": "Prepared or dispatched chat alert message body.",
+          "maxLength": 600
+        },
+        "channelsDispatched": {
+          "type": "array",
+          "description": "Channels targeted for this alert (max 4 entries)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "acknowledged", "resolved"],
+          "description": "Lifecycle state; resolved is terminal for non-admin users."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when alert was logged."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when alert status was last changed."
+        }
+      },
+      "required": [
+        "ownerId",
+        "readingId",
+        "deviceId",
+        "deviceName",
+        "location",
+        "lux",
+        "severity",
+        "confidence",
+        "aiDecision",
+        "aiSummary",
+        "emailSubject",
+        "chatMessage",
+        "channelsDispatched",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AccessLog": {
+      "title": "AccessLog",
+      "description": "Immutable RFID card scan event paired with time-window validation and optional PIR/LDR snapshot.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cardUid": {
+          "type": "string",
+          "description": "Scanned RFID card UID.",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9:\\-_ ]+$"
+        },
+        "cardHolder": {
+          "type": "string",
+          "description": "Name of cardholder assigned to this RFID tag.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "location": {
+          "type": "string",
+          "description": "Entry door or zone monitored by the ESP32.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "attemptTime": {
+          "type": "string",
+          "description": "Local 24-hour time (HH:MM) of the RFID scan.",
+          "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+        },
+        "allowedStart": {
+          "type": "string",
+          "description": "Permitted access window start (HH:MM).",
+          "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+        },
+        "allowedEnd": {
+          "type": "string",
+          "description": "Permitted access window end (HH:MM).",
+          "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["granted", "violation"],
+          "description": "Whether the card scan occurred within permitted hours."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Plain-language explanation of the access decision.",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "pirMotion": {
+          "type": "boolean",
+          "description": "PIR motion state captured after access granted."
+        },
+        "lux": {
+          "type": "number",
+          "description": "LDR ambient light lux captured with the access event."
+        },
+        "wifiConnected": {
+          "type": "boolean",
+          "description": "ESP32 Wi-Fi connectivity status at scan time."
+        },
+        "n8nTriggered": {
+          "type": "boolean",
+          "description": "True when the event triggered an outbound n8n workflow dispatch."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when access log was persisted."
+        }
+      },
+      "required": [
+        "ownerId",
+        "cardUid",
+        "cardHolder",
+        "location",
+        "attemptTime",
+        "allowedStart",
+        "allowedEnd",
+        "outcome",
+        "reason",
+        "pirMotion",
+        "lux",
+        "wifiConnected",
+        "n8nTriggered",
+        "createdAt"
+      ]
+    },
+    "WorkflowConfig": {
+      "title": "WorkflowConfig",
+      "description": "Per-user n8n AI workflow settings, thresholds, and alert delivery preferences.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "luxThreshold": {
+          "type": "number",
+          "description": "Lux cutoff at or below which conditions count as low-light (1 to 5000)."
+        },
+        "cooldownSeconds": {
+          "type": "number",
+          "description": "Minimum seconds between consecutive alert dispatches (0 to 3600)."
+        },
+        "autoEvaluate": {
+          "type": "boolean",
+          "description": "Automatically invoke AI evaluation on low-light motion events."
+        },
+        "emailEnabled": {
+          "type": "boolean",
+          "description": "Include Email node output in n8n workflow alerts."
+        },
+        "emailRecipient": {
+          "type": "string",
+          "format": "email",
+          "description": "Destination email address for automated alert messages.",
+          "maxLength": 120
+        },
+        "chatEnabled": {
+          "type": "boolean",
+          "description": "Include Chat node output in n8n workflow alerts."
+        },
+        "chatChannel": {
+          "type": "string",
+          "enum": ["slack", "telegram", "discord"],
+          "description": "Messaging platform target in the exported n8n workflow."
+        },
+        "chatTarget": {
+          "type": "string",
+          "description": "Channel name or chat ID for automated chat alerts.",
+          "maxLength": 120
+        },
+        "webhookUrl": {
+          "type": "string",
+          "description": "Optional public HTTPS n8n webhook URL to receive dispatched readings.",
+          "maxLength": 500,
+          "pattern": "^($|https://[a-zA-Z0-9.\\-_:/?#\\[\\]@!$&'()*+,;=%]+$)"
+        },
+        "aiSystemPrompt": {
+          "type": "string",
+          "description": "System instruction passed to the n8n AI Agent evaluation node.",
+          "minLength": 10,
+          "maxLength": 1500
+        },
+        "aiModelName": {
+          "type": "string",
+          "description": "Model label configured in the n8n AI Agent node.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when workflow config was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when workflow config was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "luxThreshold",
+        "cooldownSeconds",
+        "autoEvaluate",
+        "emailEnabled",
+        "emailRecipient",
+        "chatEnabled",
+        "chatChannel",
+        "chatTarget",
+        "webhookUrl",
+        "aiSystemPrompt",
+        "aiModelName",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated operator profile documents isolated per user."
+    },
+    "/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/SensorDevice" },
+      "description": "User-owned PIR motion and LDR ambient light sensor nodes."
+    },
+    "/readings/{readingId}": {
+      "schema": { "$ref": "#/entities/SensorReading" },
+      "description": "Immutable PIR motion and LDR lux telemetry readings bound to owned devices."
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/AlertEvent" },
+      "description": "AI Agent evaluated low-light motion alerts with terminal state locking."
+    },
+    "/workflows/{userId}": {
+      "schema": { "$ref": "#/entities/WorkflowConfig" },
+      "description": "Per-user n8n AI workflow settings, thresholds, and alert delivery channels."
+    },
+    "/accessLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AccessLog" },
+      "description": "Immutable RFID access control scans, allowed-hours validations, violations, and paired PIR/LDR snapshots."
+    }
+  }
+}

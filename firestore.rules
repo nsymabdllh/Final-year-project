@@ -1,0 +1,316 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidEmail(val) {
+      return val is string && val.size() >= 3 && val.size() <= 120 && val.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidWebhookUrl(val) {
+      return val is string && val.size() <= 500 && val.matches('^($|https://[a-zA-Z0-9.\\-_:/?#\\[\\]@!$&()*+,;=%]+$)');
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isValidEmail(data.email)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSensorDevice(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'location', 'boardType', 'pirPin', 'ldrPin', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'location', 'boardType', 'pirPin', 'ldrPin', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.location is string && data.location.size() >= 1 && data.location.size() <= 80
+        && data.boardType in ['ESP32', 'Arduino Uno WiFi', 'NodeMCU ESP8266', 'Raspberry Pi Pico W']
+        && data.pirPin is string && data.pirPin.size() >= 1 && data.pirPin.size() <= 24
+        && data.ldrPin is string && data.ldrPin.size() >= 1 && data.ldrPin.size() <= 24
+        && data.status in ['active', 'paused']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSensorReading(data) {
+      return data.keys().hasAll(['ownerId', 'deviceId', 'deviceName', 'location', 'pirMotion', 'lux', 'rawAdc', 'isLowLight', 'triggerCondition', 'source', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'deviceId', 'deviceName', 'location', 'pirMotion', 'lux', 'rawAdc', 'isLowLight', 'triggerCondition', 'source', 'note', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.deviceId)
+        && data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 60
+        && data.location is string && data.location.size() >= 1 && data.location.size() <= 80
+        && data.pirMotion is bool
+        && data.lux is number && data.lux >= 0 && data.lux <= 100000
+        && data.rawAdc is number && data.rawAdc >= 0 && data.rawAdc <= 4095
+        && data.isLowLight is bool
+        && data.triggerCondition in ['normal', 'daylight_motion', 'low_light_idle', 'low_light_motion']
+        && data.source in ['hardware', 'simulator', 'n8n_replay']
+        && (!('note' in data) || (data.note is string && data.note.size() <= 200))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAlertEvent(data) {
+      return data.keys().hasAll(['ownerId', 'readingId', 'deviceId', 'deviceName', 'location', 'lux', 'severity', 'confidence', 'aiDecision', 'aiSummary', 'emailSubject', 'chatMessage', 'channelsDispatched', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'readingId', 'deviceId', 'deviceName', 'location', 'lux', 'severity', 'confidence', 'aiDecision', 'aiSummary', 'emailSubject', 'chatMessage', 'channelsDispatched', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.readingId)
+        && isValidId(data.deviceId)
+        && data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 60
+        && data.location is string && data.location.size() >= 1 && data.location.size() <= 80
+        && data.lux is number && data.lux >= 0 && data.lux <= 100000
+        && data.severity in ['low', 'medium', 'high', 'critical']
+        && data.confidence is number && data.confidence >= 0 && data.confidence <= 100
+        && data.aiDecision in ['alert_sent', 'suppressed', 'pending_dispatch', 'dispatch_failed']
+        && data.aiSummary is string && data.aiSummary.size() >= 1 && data.aiSummary.size() <= 600
+        && data.emailSubject is string && data.emailSubject.size() <= 160
+        && data.chatMessage is string && data.chatMessage.size() <= 600
+        && data.channelsDispatched is list
+        && data.channelsDispatched.size() <= 4
+        && (data.channelsDispatched.size() == 0 || (data.channelsDispatched[0] is string && data.channelsDispatched[0].size() <= 24))
+        && data.channelsDispatched.hasOnly(['email', 'slack', 'telegram', 'discord', 'n8n_webhook'])
+        && data.status in ['open', 'acknowledged', 'resolved']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkflowConfig(data) {
+      return data.keys().hasAll(['ownerId', 'luxThreshold', 'cooldownSeconds', 'autoEvaluate', 'emailEnabled', 'emailRecipient', 'chatEnabled', 'chatChannel', 'chatTarget', 'webhookUrl', 'aiSystemPrompt', 'aiModelName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'luxThreshold', 'cooldownSeconds', 'autoEvaluate', 'emailEnabled', 'emailRecipient', 'chatEnabled', 'chatChannel', 'chatTarget', 'webhookUrl', 'aiSystemPrompt', 'aiModelName', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.luxThreshold is number && data.luxThreshold >= 1 && data.luxThreshold <= 5000
+        && data.cooldownSeconds is number && data.cooldownSeconds >= 0 && data.cooldownSeconds <= 3600
+        && data.autoEvaluate is bool
+        && data.emailEnabled is bool
+        && (data.emailRecipient == '' || isValidEmail(data.emailRecipient))
+        && data.chatEnabled is bool
+        && data.chatChannel in ['slack', 'telegram', 'discord']
+        && data.chatTarget is string && data.chatTarget.size() <= 120
+        && isValidWebhookUrl(data.webhookUrl)
+        && data.aiSystemPrompt is string && data.aiSystemPrompt.size() >= 10 && data.aiSystemPrompt.size() <= 1500
+        && data.aiModelName is string && data.aiModelName.size() >= 1 && data.aiModelName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTimeStr(val) {
+      return val is string && val.size() == 5 && val.matches('^[0-2][0-9]:[0-5][0-9]$');
+    }
+
+    function isValidAccessLog(data) {
+      return data.keys().hasAll([
+          'ownerId', 'cardUid', 'cardHolder', 'location',
+          'attemptTime', 'allowedStart', 'allowedEnd', 'outcome',
+          'reason', 'pirMotion', 'lux', 'wifiConnected',
+          'n8nTriggered', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'cardUid', 'cardHolder', 'location',
+          'attemptTime', 'allowedStart', 'allowedEnd', 'outcome',
+          'reason', 'pirMotion', 'lux', 'wifiConnected',
+          'n8nTriggered', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.cardUid is string && data.cardUid.size() >= 1 && data.cardUid.size() <= 40
+        && data.cardUid.matches('^[a-zA-Z0-9:\\-_ ]+$')
+        && data.cardHolder is string && data.cardHolder.size() >= 1 && data.cardHolder.size() <= 60
+        && data.location is string && data.location.size() >= 1 && data.location.size() <= 80
+        && isValidTimeStr(data.attemptTime)
+        && isValidTimeStr(data.allowedStart)
+        && isValidTimeStr(data.allowedEnd)
+        && data.outcome in ['granted', 'violation']
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 180
+        && data.pirMotion is bool
+        && data.lux is number && data.lux >= 0 && data.lux <= 100000
+        && data.wifiConnected is bool
+        && data.n8nTriggered is bool
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Private Operator Profiles (PII Isolated)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && isOwner(userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+    }
+
+    // 2. Owned Sensor Devices (PIR + LDR Nodes)
+    match /devices/{deviceId} {
+      allow get: if isSignedIn() && isValidId(deviceId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(deviceId)
+        && isValidSensorDevice(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(deviceId)
+        && isValidSensorDevice(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'location', 'boardType', 'pirPin', 'ldrPin', 'status', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(deviceId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 3. Immutable Telemetry Readings (Bound to Owned Device)
+    match /readings/{readingId} {
+      allow get: if isSignedIn() && isValidId(readingId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(readingId)
+        && isValidSensorReading(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/devices/$(incoming().deviceId))
+        && get(/databases/$(database)/documents/devices/$(incoming().deviceId)).data.ownerId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(readingId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 4. AI-Evaluated Alerts (Terminal State Locking)
+    match /alerts/{alertId} {
+      allow get: if isSignedIn() && isValidId(alertId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(alertId)
+        && isValidAlertEvent(incoming())
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/devices/$(incoming().deviceId))
+        && get(/databases/$(database)/documents/devices/$(incoming().deviceId)).data.ownerId == request.auth.uid
+        && exists(/databases/$(database)/documents/readings/$(incoming().readingId))
+        && get(/databases/$(database)/documents/readings/$(incoming().readingId)).data.ownerId == request.auth.uid;
+      allow update: if isVerifiedUser()
+        && isValidId(alertId)
+        && isValidAlertEvent(incoming())
+        && existing().ownerId == request.auth.uid
+        && existing().status != 'resolved'
+        && incoming().ownerId == existing().ownerId
+        && incoming().deviceId == existing().deviceId
+        && incoming().readingId == existing().readingId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            (
+              (existing().status == 'open' && incoming().status in ['acknowledged', 'resolved'])
+              || (existing().status == 'acknowledged' && incoming().status == 'resolved')
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          || (
+            existing().aiDecision == 'pending_dispatch'
+            && incoming().aiDecision in ['alert_sent', 'suppressed', 'dispatch_failed']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['aiDecision', 'channelsDispatched', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(alertId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 5. Private n8n AI Workflow Configuration (Per-User)
+    match /workflows/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidWorkflowConfig(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidWorkflowConfig(incoming())
+        && isOwner(userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'luxThreshold',
+          'cooldownSeconds',
+          'autoEvaluate',
+          'emailEnabled',
+          'emailRecipient',
+          'chatEnabled',
+          'chatChannel',
+          'chatTarget',
+          'webhookUrl',
+          'aiSystemPrompt',
+          'aiModelName',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+    }
+
+    // 6. Immutable RFID Access Control & Violation Logs
+    match /accessLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidAccessLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(logId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

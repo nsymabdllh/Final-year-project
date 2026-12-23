@@ -1,0 +1,6 @@
+{
+  "name": "LumenWatch",
+  "description": "Smart PIR motion and LDR ambient light monitoring dashboard integrated with Firebase Firestore and n8n AI Agent workflows for automated low-light motion alerts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
